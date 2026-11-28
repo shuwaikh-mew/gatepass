@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="X-Content-Type-Options" content="nosniff" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>وزارة الكهرباء والماء والطاقة المتجددة - نظام تصاريح الدخول والمواد</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Cairo', sans-serif; background-color: #ffffff; color: #1e293b; min-height: 100vh; }
+    .pastel-banner { background: linear-gradient(90deg, #b8e8ea 0%, #c8f3e4 100%); }
+    .pastel-btn { background: linear-gradient(90deg, #9ce3e6 0%, #aeeed9 100%); color: #0f172a; transition: all 0.2s ease; }
+    .pastel-btn:hover { filter: brightness(0.95); transform: translateY(-1px); }
+    .kpi-top-border { border-top: 4px solid #8bdce0; }
+  </style>
+</head>
+<body class="flex flex-col justify-between bg-white">
+
+<script>
+  // =========================================================================
+  // ⚙️ إعدادات الاتصال بالخادم (جاهزة للانتقال مستقبلاً إلى MySQL / سيرفر الوزارة)
+  // =========================================================================
+  const SERVER_CONFIG = {
+    PROVIDER: "GOOGLE_APPS_SCRIPT", // مستقبلاً غيّرها إلى "MICROSOFT_API"
+    API_URL: "https://script.google.com/macros/s/AKfycbykiIW3adcZWH9blpc2DzG7r9oP0SKiFar_uj-IZW_kNtkj7vsUs04o5sm4LztWtmJs/exec",
+    MS_API_URL: "https://your-microsoft-server.gov.kw/api/gatepass"
+  };
+
+  function getActiveEndpoint() {
+    return SERVER_CONFIG.PROVIDER === "MICROSOFT_API"
+      ? SERVER_CONFIG.MS_API_URL
+      : SERVER_CONFIG.API_URL;
+  }
+
+  // تعقيم النصوص لمنع هجمات XSS
+  function esc(str) {
+    if (str === null || str === undefined) return "";
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  // حذف كلمة REQ- عند العرض في لوحة الإدارة
+  function cleanReqNumber(idStr) {
+    return String(idStr || "").replace(/^REQ-/i, "");
+  }
+
+  function renderAllLogos() {
+    const slots = [
+      { id: "headerLogoContainer", file: "logo2.jpeg", storageKey: "mew_logo_header", size: "h-14 w-auto" },
+      { id: "loginLogoContainer",  file: "logo.jpeg",  storageKey: "mew_logo_login",  size: "h-44 w-auto" }
+    ];
+    slots.forEach(slot => {
+      const el = document.getElementById(slot.id);
+      if (!el) return;
+      const customLogo = localStorage.getItem(slot.storageKey);
+      const imgSrc = customLogo || slot.file;
+      el.innerHTML = `<img src="${imgSrc}" onclick="triggerLogoUpload('${slot.storageKey}')" title="اضغط لتغيير الشعار" alt="شعار الوزارة" class="${slot.size} object-contain mx-auto cursor-pointer">`;
+    });
+  }
+
+  let activeLogoKey = "mew_logo_header";
+  function triggerLogoUpload(key) {
+    activeLogoKey = key;
+    document.getElementById("logoFileInput").click();
+  }
+
+  function handleLogoSelected(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      localStorage.setItem(activeLogoKey, e.target.result);
+      renderAllLogos();
+      showToast("✅ تم تحديث الشعار بنجاح!");
+    };
+    reader.readAsDataURL(file);
+  }
+</script>
+
+<input type="file" id="logoFileInput" accept="image/*" class="hidden" onchange="handleLogoSelected(event)">
+
+<div>
+  <header class="bg-white border-b border-slate-100">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-4">
+      <div class="flex items-center gap-3">
+        <div id="headerLogoContainer"></div>
+        <div class="text-center">
+          <h1 class="font-extrabold text-base md:text-lg text-slate-900 leading-tight">وزارة الكهرباء والماء والطاقة المتجددة</h1>
+          <p class="text-xs font-bold text-slate-600" dir="ltr">Ministry of Electricity & Water & Renewable Energy</p>
+          <p class="text-[11px] font-bold text-slate-500 text-center">دولة الكويت | State of Kuwait</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 bg-slate-50 p-1.5 rounded-full border border-slate-200">
+        <button onclick="switchTab('visitor')" id="btnTabVisitor" class="px-5 py-2 rounded-full text-sm font-bold pastel-btn shadow-sm">بوابة تقديم الطلبات</button>
+        <button onclick="switchTab('admin')" id="btnTabAdmin" class="px-5 py-2 rounded-full text-sm font-bold text-slate-600 hover:bg-white transition">لوحة الإدارة والموافقات</button>
+      </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto px-4 mt-2">
+      <div class="pastel-banner rounded-2xl py-3.5 px-6 flex flex-wrap justify-between items-center shadow-sm">
+        <h2 id="bannerTitle" class="font-extrabold text-base md:text-lg text-slate-800">محطة الشويخ لتوليد القوى الكهربائية وتقطير المياه - تقديم طلب تصريح دخول / مواد</h2>
+        <button onclick="logoutAdmin()" id="headerLogoutBtn" class="hidden bg-white/90 hover:bg-white text-slate-700 text-xs font-bold px-4 py-1.5 rounded-full shadow-sm border border-slate-200">تسجيل الخروج</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="toast" class="fixed bottom-5 left-5 z-50 hidden bg-slate-800 text-white px-5 py-3 rounded-xl shadow-2xl text-sm font-bold border-r-4 border-[#9ce3e6]"></div>
+
+  <!-- ==================== 1. صفحة تقديم طلب التصريح ==================== -->
+  <main id="visitorSection" class="max-w-4xl mx-auto my-8 px-4">
+    <div class="bg-white rounded-3xl shadow-sm border-2 border-[#c2ecef] p-6 md:p-8">
+      <form id="gatepassForm" onsubmit="submitRequest(event)" class="space-y-6">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">نوع التصريح *</label>
+            <select id="passType" onchange="toggleFormSections()" class="w-full border border-slate-200 rounded-xl p-2.5 bg-white font-bold text-slate-800" required>
+              <option value="أفراد">تصريح أفراد فقط</option>
+              <option value="مواد">تصريح مواد / معدات فقط</option>
+              <option value="كلاهما">تصريح أفراد ومواد معاً</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">الجهة التابع لها *</label>
+            <select id="entityType" class="w-full border border-slate-200 rounded-xl p-2.5 bg-white font-bold text-slate-800" required>
+              <option value="شركة">شركة / مقاول</option>
+              <option value="وزارة">وزارة الكهرباء والماء والطاقة المتجددة</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">اسم الشركة / الإدارة *</label>
+            <input type="text" id="companyName" required class="w-full border border-slate-200 rounded-xl p-2.5 bg-white" placeholder="أدخل اسم الشركة">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">اسم ورقم العقد</label>
+            <input type="text" id="contractNo" class="w-full border border-slate-200 rounded-xl p-2.5 bg-white" placeholder="مثال: و ك م / 2026">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">تاريخ انتهاء العقد</label>
+            <input type="date" id="contractEnd" class="w-full border border-slate-200 rounded-xl p-2.5 bg-white">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">المراقبة / القسم *</label>
+            <input type="text" id="superintendent" required class="w-full border border-slate-200 rounded-xl p-2.5 bg-white" placeholder="المراقبة المختصة">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">اسم مهندس الموقع / المسؤول *</label>
+            <input type="text" id="siteEngineer" required class="w-full border border-slate-200 rounded-xl p-2.5 bg-white">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">رقم هاتف التواصل (يظهر للإدارة فقط) *</label>
+            <input type="tel" id="contactPhone" required dir="ltr" class="w-full border border-slate-200 rounded-xl p-2.5 bg-white text-right font-bold" placeholder="مثال: 99999999">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">سبب الزيارة / الغرض *</label>
+            <input type="text" id="reason" required class="w-full border border-slate-200 rounded-xl p-2.5 bg-white" placeholder="صيانة / توريد مواد">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">التصريح من تاريخ *</label>
+            <input type="date" id="validFrom" required class="w-full border border-slate-200 rounded-xl p-2.5 bg-white text-xs font-bold">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">إلى تاريخ *</label>
+            <input type="date" id="validTo" required class="w-full border border-slate-200 rounded-xl p-2.5 bg-white text-xs font-bold">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">تعليق أو ملاحظات إضافية (اختياري)</label>
+          <textarea id="visitorComment" rows="2" class="w-full border border-slate-200 rounded-xl p-2.5 bg-white" placeholder="أضف أي تفاصيل أو ملاحظات إضافية..."></textarea>
+        </div>
+
+        <div id="visitorsSection" class="border-t border-slate-100 pt-5">
+          <div class="flex justify-between items-center mb-3">
+            <h3 class="text-base font-extrabold text-slate-800">بيانات الأفراد الزائرين</h3>
+            <button type="button" onclick="addVisitorRow()" class="pastel-btn text-xs font-extrabold px-4 py-2 rounded-full shadow-sm">+ إضافة شخص آخر</button>
+          </div>
+          <div id="visitorsList" class="space-y-3"></div>
+        </div>
+
+        <div id="materialsSection" class="border-t border-slate-100 pt-5 hidden">
+          <div class="flex justify-between items-center mb-3">
+            <h3 class="text-base font-extrabold text-slate-800">قائمة المواد والمعدات</h3>
+            <button type="button" onclick="addMaterialRow()" class="pastel-btn text-xs font-extrabold px-4 py-2 rounded-full shadow-sm">+ إضافة مادة / معدة</button>
+          </div>
+          <div id="materialsList" class="space-y-3"></div>
+        </div>
+
+        <button type="submit" id="submitBtn" class="w-full pastel-btn font-extrabold py-3.5 rounded-full shadow-sm text-base">إرسال الطلب للمراجعة والاعتماد</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- ==================== 2. لوحة الإدارة والموافقات ==================== -->
+  <section id="adminSection" class="max-w-7xl mx-auto my-8 px-4 hidden">
+    <div id="adminLoginBox" class="max-w-5xl mx-auto py-10">
+      <div class="grid grid-cols-1 md:grid-cols-2 items-center gap-12">
+        <div class="flex flex-col items-center justify-center text-center p-4">
+          <div id="loginLogoContainer"></div>
+        </div>
+        <div class="max-w-md w-full mx-auto text-center md:text-right">
+          <h2 class="text-2xl md:text-3xl font-extrabold text-slate-800 mb-6 leading-snug">دخول لوحة الإدارة والموافقات - محطة الشويخ</h2>
+          <div class="relative mb-4">
+            <input type="email" id="adminEmailInput" placeholder="البريد الإلكتروني" class="w-full bg-[#ebebeb] text-slate-800 rounded-full py-3.5 px-6 pl-12 text-right focus:outline-none">
+          </div>
+          <button onclick="loginAdmin()" id="loginBtn" class="w-full pastel-btn font-extrabold py-3.5 rounded-full shadow-sm text-base">تسجيل الدخول</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="adminDashboard" class="hidden space-y-6">
+      <div class="flex flex-wrap justify-between items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+        <div class="flex items-center gap-3">
+          <span class="text-sm font-bold text-slate-600">الموظف الحالي:</span>
+          <span id="loggedUserName" class="font-extrabold text-slate-900"></span>
+          <span id="loggedUserRole" class="bg-white border border-[#9ce3e6] text-slate-700 text-xs font-bold px-3 py-1 rounded-full"></span>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="fetchAllData()" class="bg-white hover:bg-slate-100 border border-slate-200 px-4 py-2 rounded-full text-xs font-bold">🔄 تحديث</button>
+          <button onclick="exportToExcel()" class="pastel-btn px-4 py-2 rounded-full text-xs font-extrabold">📊 تصدير Excel</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div onclick="setQuickFilter('ALL')" class="cursor-pointer bg-white p-5 rounded-2xl shadow-sm border border-slate-100 kpi-top-border flex justify-between items-center">
+          <div><p class="text-sm font-extrabold text-slate-700">إجمالي الطلبات</p><p id="statTotal" class="text-2xl font-extrabold text-slate-900 mt-1">0</p></div>
+          <div class="w-10 h-10 rounded-xl bg-[#eef9fa] flex items-center justify-center font-bold">📄</div>
+        </div>
+        <div onclick="setQuickFilter('Pending')" class="cursor-pointer bg-white p-5 rounded-2xl shadow-sm border border-slate-100 kpi-top-border flex justify-between items-center">
+          <div><p class="text-sm font-extrabold text-slate-700">قيد الانتظار</p><p id="statPending" class="text-2xl font-extrabold text-amber-600 mt-1">0</p></div>
+          <div class="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600 font-bold">⏳</div>
+        </div>
+        <div onclick="setQuickFilter('Approved')" class="cursor-pointer bg-white p-5 rounded-2xl shadow-sm border border-slate-100 kpi-top-border flex justify-between items-center">
+          <div><p class="text-sm font-extrabold text-slate-700">المعتمدة</p><p id="statApproved" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p></div>
+          <div class="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600 font-bold">✓</div>
+        </div>
+        <div onclick="setQuickFilter('Rejected')" class="cursor-pointer bg-white p-5 rounded-2xl shadow-sm border border-slate-100 kpi-top-border flex justify-between items-center">
+          <div><p class="text-sm font-extrabold text-slate-700">المرفوضة</p><p id="statRejected" class="text-2xl font-extrabold text-red-600 mt-1">0</p></div>
+          <div class="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center text-red-600 font-bold">✕</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <input type="text" id="searchInput" onkeyup="renderRequestsTable()" placeholder="🔍 البحث بالرقم المدني، الاسم، الشركة، رقم التواصل، أو التصريح..." class="md:col-span-2 border border-slate-200 rounded-full py-2.5 px-5 text-sm bg-white">
+        <select id="statusFilter" onchange="renderRequestsTable()" class="border border-slate-200 rounded-full py-2.5 px-5 text-sm font-bold bg-white text-slate-700">
+          <option value="ALL">جميع الحالات</option>
+          <option value="Pending">قيد الانتظار (Pending)</option>
+          <option value="Approved">معتمد (Approved)</option>
+          <option value="Returned">مطلوب استكمال (Returned)</option>
+          <option value="Rejected">مرفوض (Rejected)</option>
+          <option value="Cancelled">ملغي (Cancelled)</option>
+        </select>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table class="w-full text-right text-sm">
+          <thead class="pastel-banner text-slate-800 font-extrabold">
+            <tr>
+              <th class="p-3.5">رقم الطلب</th>
+              <th class="p-3.5">الاسم / البيانات</th>
+              <th class="p-3.5">الجهة / الشركة</th>
+              <th class="p-3.5">رقم التواصل</th>
+              <th class="p-3.5">نوع التصريح</th>
+              <th class="p-3.5">مدة التصريح</th>
+              <th class="p-3.5">الحالة</th>
+              <th class="p-3.5 text-center">باركود الطلب</th>
+              <th class="p-3.5 text-center">الإجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="requestsTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+
+<footer class="bg-white border-t border-slate-100 py-5 text-center mt-10">
+  <div class="inline-flex flex-col items-center">
+    <p class="text-xs font-extrabold text-slate-900">وزارة الكهرباء والماء والطاقة المتجددة</p>
+    <p class="text-[10px] font-bold text-slate-600" dir="ltr">Ministry of Electricity & Water & Renewable Energy</p>
+    <p class="text-[10px] font-bold text-slate-500 text-center">دولة الكويت | State of Kuwait</p>
+  </div>
+</footer>
+
+<div id="detailsModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
+  <div class="bg-white rounded-3xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border-2 border-[#b8e8ea]">
+    <div class="flex justify-between items-center border-b pb-3 mb-4">
+      <h3 id="modalTitle" class="text-lg font-extrabold text-slate-800">تفاصيل الطلب</h3>
+      <button onclick="closeModal()" class="text-slate-400 hover:text-red-500 font-bold text-xl">✕</button>
+    </div>
+    <div id="modalBody" class="space-y-4 text-sm"></div>
+    <div class="mt-4 pt-3 border-t">
+      <label class="block text-xs font-extrabold text-slate-700 mb-1.5">تعليق الإدارة / سبب الرفض أو الاستكمال:</label>
+      <textarea id="adminCommentInput" rows="2" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm" placeholder="اكتب تعليقك أو ملاحظاتك هنا..."></textarea>
+    </div>
+    <div id="modalActions" class="border-t pt-4 mt-4 flex flex-wrap justify-end gap-2"></div>
+  </div>
+</div>
+<script>
+  let db = { requests: [], visitors: [], materials: [], users: [] };
+  let currentUser = null;
+
+  // =========================================================================
+  // 🔌 طبقة الاتصال الموحدة (API Adapter) — تعمل مع Google Sheets و MySQL
+  // =========================================================================
+  const ApiService = {
+    async submitRequest(payload) {
+      const url = getActiveEndpoint();
+      const res = await fetch(url, {
+        method: "POST",
+        headers: SERVER_CONFIG.PROVIDER === "MICROSOFT_API" ? { "Content-Type": "application/json" } : undefined,
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    },
+
+    async fetchAdminData(adminEmail) {
+      const url = `${getActiveEndpoint()}?email=${encodeURIComponent(adminEmail)}`;
+      const res = await fetch(url);
+      return await res.json();
+    },
+
+    async fetchSinglePassByToken(token) {
+      const url = `${getActiveEndpoint()}?token=${encodeURIComponent(token)}`;
+      const res = await fetch(url);
+      return await res.json();
+    },
+
+    async updateStatus(payload) {
+      const url = getActiveEndpoint();
+      const res = await fetch(url, {
+        method: "POST",
+        headers: SERVER_CONFIG.PROVIDER === "MICROSOFT_API" ? { "Content-Type": "application/json" } : undefined,
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    }
+  };
+
+  window.onload = async () => {
+    const params = new URLSearchParams(window.location.search);
+    const tokenParam = params.get("token");
+
+    if (tokenParam) {
+      await renderScannedA4Pass(tokenParam);
+      return;
+    }
+
+    renderAllLogos();
+    addVisitorRow();
+    addMaterialRow();
+  };
+
+  function showToast(msg) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.remove("hidden");
+    setTimeout(() => t.classList.add("hidden"), 4000);
+  }
+
+  function switchTab(tab) {
+    const isVisitor = tab === "visitor";
+    document.getElementById("visitorSection").classList.toggle("hidden", !isVisitor);
+    document.getElementById("adminSection").classList.toggle("hidden", isVisitor);
+
+    document.getElementById("btnTabVisitor").className = isVisitor
+      ? "px-5 py-2 rounded-full text-sm font-bold pastel-btn shadow-sm"
+      : "px-5 py-2 rounded-full text-sm font-bold text-slate-600 hover:bg-white transition";
+    document.getElementById("btnTabAdmin").className = !isVisitor
+      ? "px-5 py-2 rounded-full text-sm font-bold pastel-btn shadow-sm"
+      : "px-5 py-2 rounded-full text-sm font-bold text-slate-600 hover:bg-white transition";
+
+    document.getElementById("bannerTitle").textContent = isVisitor
+      ? "محطة الشويخ لتوليد القوى الكهربائية وتقطير المياه - تقديم طلب تصريح دخول / مواد"
+      : "لوحة الإدارة والموافقات - نظام تصاريح الدخول والمواد";
+  }
+
+  function toggleFormSections() {
+    const type = document.getElementById("passType").value;
+    const hideVisitors = type === "مواد";
+    const hideMaterials = type === "أفراد";
+
+    document.getElementById("visitorsSection").classList.toggle("hidden", hideVisitors);
+    document.getElementById("materialsSection").classList.toggle("hidden", hideMaterials);
+
+    document.querySelectorAll("#visitorsList input").forEach(el => {
+      if (el.classList.contains("v-car")) return;
+      el.required = !hideVisitors;
+    });
+    document.querySelectorAll("#materialsList input").forEach(el => {
+      if (el.classList.contains("m-car")) return;
+      el.required = !hideMaterials;
+    });
+  }
+
+  function addVisitorRow() {
+    const passType = document.getElementById("passType").value;
+    const isReq = passType !== "مواد" ? "required" : "";
+    const div = document.createElement("div");
+    div.className = "visitor-item bg-slate-50/70 p-4 rounded-2xl border border-slate-200 relative grid grid-cols-1 md:grid-cols-3 gap-3";
+    div.innerHTML = `
+      <button type="button" onclick="this.parentElement.remove()" class="absolute top-2 left-3 text-red-500 font-bold text-xs">✕ حذف</button>
+      <div><label class="text-xs font-bold text-slate-600">الاسم الكامل (كما في البطاقة) *</label><input type="text" ${isReq} class="v-name w-full border border-slate-200 rounded-xl p-2 text-sm bg-white"></div>
+      <div><label class="text-xs font-bold text-slate-600">الرقم المدني (12 رقم) *</label><input type="text" maxlength="12" ${isReq} class="v-civil w-full border border-slate-200 rounded-xl p-2 text-sm bg-white"></div>
+      <div><label class="text-xs font-bold text-slate-600">المسمى الوظيفي *</label><input type="text" ${isReq} class="v-job w-full border border-slate-200 rounded-xl p-2 text-sm bg-white"></div>
+      <div><label class="text-xs font-bold text-slate-600">الجنسية *</label><input type="text" ${isReq} class="v-nat w-full border border-slate-200 rounded-xl p-2 text-sm bg-white"></div>
+      <div><label class="text-xs font-bold text-slate-600">رقم السيارة</label><input type="text" class="v-car w-full border border-slate-200 rounded-xl p-2 text-sm bg-white"></div>
+      <div><label class="text-xs font-bold text-slate-600">صورة البطاقة المدنية *</label><input type="file" accept="image/*" ${isReq} class="v-img w-full text-xs mt-1"></div>
+    `;
+    document.getElementById("visitorsList").appendChild(div);
+  }
+
+  function addMaterialRow() {
+    const passType = document.getElementById("passType").value;
+    const isReq = passType !== "أفراد" ? "required" : "";
+    const div = document.createElement("div");
+    div.className = "material-item bg-slate-50/70 p-4 rounded-2xl border border-slate-200 relative grid grid-cols-1 md:grid-cols-3 gap-3";
+    div.innerHTML = `
+      <button type="button" onclick="this.parentElement.remove()" class="absolute top-2 left-3 text-red-500 font-bold text-xs">✕ حذف</button>
+      <div><label class="text-xs font-bold text-slate-600">اسم المادة / المعدة *</label><input type="text" ${isReq} class="m-name w-full border border-slate-200 rounded-xl p-2 text-sm bg-white"></div>
+      <div><label class="text-xs font-bold text-slate-600">الرقم التسلسلي (Serial No) *</label><input type="text" ${isReq} class="m-serial w-full border border-slate-200 rounded-xl p-2 text-sm bg-white" placeholder="أدخل الرقم التسلسلي"></div>
+      <div><label class="text-xs font-bold text-slate-600">الكمية *</label><input type="text" ${isReq} class="m-qty w-full border border-slate-200 rounded-xl p-2 text-sm bg-white" value="1"></div>
+      <div><label class="text-xs font-bold text-slate-600">صفة المواد *</label>
+        <select class="m-nature w-full border border-slate-200 rounded-xl p-2 text-sm bg-white">
+          <option value="مواد خاصة بالشركة">مواد خاصة بالشركة</option>
+          <option value="مواد خاصة بالوزارة">مواد خاصة بالوزارة</option>
+        </select>
+      </div>
+      <div><label class="text-xs font-bold text-slate-600">الحركة *</label>
+        <select class="m-move w-full border border-slate-200 rounded-xl p-2 text-sm bg-white">
+          <option value="IN">دخول - IN</option>
+          <option value="OUT">خروج - OUT</option>
+        </select>
+      </div>
+      <div><label class="text-xs font-bold text-slate-600">اسم المرافق *</label><input type="text" ${isReq} class="m-escort-name w-full border border-slate-200 rounded-xl p-2 text-sm bg-white" placeholder="الاسم الكامل للمرافق"></div>
+      <div><label class="text-xs font-bold text-slate-600">الرقم المدني للمرافق (12 رقم) *</label><input type="text" maxlength="12" ${isReq} class="m-escort-civil w-full border border-slate-200 rounded-xl p-2 text-sm bg-white" placeholder="أدخل الرقم المدني"></div>
+      <div><label class="text-xs font-bold text-slate-600">رقم سيارة المرافق</label><input type="text" class="m-car w-full border border-slate-200 rounded-xl p-2 text-sm bg-white"></div>
+      <div><label class="text-xs font-bold text-slate-600">صورة المواد / المعدات *</label><input type="file" accept="image/*" ${isReq} class="m-img w-full text-xs mt-1"></div>
+    `;
+    document.getElementById("materialsList").appendChild(div);
+  }
+
+  function fileToBase64(file) {
+    return new Promise((resolve) => {
+      if (!file) return resolve("");
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function submitRequest(e) {
+    e.preventDefault();
+    if (getActiveEndpoint().includes("PUT_YOUR")) return alert("⚠️ يرجى وضع رابط السيرفر في إعدادات SERVER_CONFIG أعلى الملف أولاً!");
+
+    const vFrom = document.getElementById("validFrom").value;
+    const vTo = document.getElementById("validTo").value;
+    if (!vFrom || !vTo) return alert("⚠️ يرجى تحديد تاريخ بداية ونهاية التصريح.");
+    if (vTo < vFrom) return alert("⚠️ تاريخ انتهاء التصريح يجب أن يكون بعد أو مساوياً لتاريخ البداية!");
+
+    const passType = document.getElementById("passType").value;
+
+    const visitors = [];
+    if (passType !== "مواد") {
+      const items = document.querySelectorAll(".visitor-item");
+      if (items.length === 0) return alert("⚠️ يرجى إضافة بيانات فرد واحد على الأقل.");
+      for (const el of items) {
+        const name = el.querySelector(".v-name").value.trim();
+        const civil = el.querySelector(".v-civil").value.trim();
+        const job = el.querySelector(".v-job").value.trim();
+        const nat = el.querySelector(".v-nat").value.trim();
+        const file = el.querySelector(".v-img").files[0];
+
+        if (!name || !civil || !job || !nat) return alert("⚠️ يرجى تعبئة جميع البيانات الإلزامية للأفراد.");
+        if (!file) return alert("⚠️ يرجى إرفاق صورة البطاقة المدنية لجميع الأفراد.");
+
+        visitors.push({
+          fullName: name,
+          civilId: civil,
+          jobTitle: job,
+          nationality: nat,
+          carPlate: el.querySelector(".v-car").value.trim(),
+          idCardBase64: await fileToBase64(file)
+        });
+      }
+    }
+
+    const materials = [];
+    if (passType !== "أفراد") {
+      const items = document.querySelectorAll(".material-item");
+      if (items.length === 0) return alert("⚠️ يرجى إضافة بيانات مادة أو معدة واحدة على الأقل.");
+      for (const el of items) {
+        const name = el.querySelector(".m-name").value.trim();
+        const serial = el.querySelector(".m-serial").value.trim();
+        const qty = el.querySelector(".m-qty").value.trim();
+        const escortName = el.querySelector(".m-escort-name").value.trim();
+        const escortCivil = el.querySelector(".m-escort-civil").value.trim();
+        const file = el.querySelector(".m-img").files[0];
+
+        if (!name || !serial || !qty || !escortName || !escortCivil) {
+          return alert("⚠️ يرجى تعبئة جميع الحقول الإلزامية للمواد (اسم المادة، الرقم التسلسلي، الكمية، اسم المرافق، والرقم المدني للمرافق).");
+        }
+        if (!file) return alert("⚠️ يرجى إرفاق صورة المواد / المعدات.");
+
+        const carPlate = el.querySelector(".m-car").value.trim();
+        materials.push({
+          materialName: name,
+          serialNo: serial,
+          quantity: qty,
+          materialNature: el.querySelector(".m-nature").value,
+          movementType: el.querySelector(".m-move").value,
+          escortName: escortName,
+          escortCivilId: escortCivil + (carPlate ? ` | سيارة: ${carPlate}` : ""),
+          imageBase64: await fileToBase64(file)
+        });
+      }
+    }
+
+    const btn = document.getElementById("submitBtn");
+    btn.disabled = true;
+    btn.textContent = "جاري حفظ الطلب...";
+
+    const visitorNote = document.getElementById("visitorComment").value.trim();
+    const reasonText = document.getElementById("reason").value + (visitorNote ? ` (ملاحظة مقدم الطلب: ${visitorNote})` : "");
+
+    const payload = {
+      action: "SUBMIT_REQUEST",
+      passType,
+      entityType: document.getElementById("entityType").value,
+      companyName: document.getElementById("companyName").value,
+      contractNo: document.getElementById("contractNo").value,
+      contractEnd: document.getElementById("contractEnd").value,
+      superintendent: document.getElementById("superintendent").value,
+      siteEngineer: document.getElementById("siteEngineer").value,
+      contactPhone: document.getElementById("contactPhone").value.trim(),
+      validity: `من ${vFrom} إلى ${vTo}`,
+      reason: reasonText,
+      visitors,
+      materials
+    };
+
+    try {
+      const result = await ApiService.submitRequest(payload);
+      if (result.status === "success") {
+        alert("✅ تم إرسال الطلب بنجاح وسوف يتم مراجعة الطلب.");
+        document.getElementById("gatepassForm").reset();
+        toggleFormSections();
+      } else {
+        alert("حدث خطأ: " + result.message);
+      }
+    } catch (err) {
+      alert("تعذر الاتصال بالسيرفر: " + err);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "إرسال الطلب للمراجعة والاعتماد";
+    }
+  }
+
+  async function fetchAllData() {
+    if (!currentUser || !currentUser.Email) return;
+    showToast("جاري جلب البيانات...");
+    try {
+      const json = await ApiService.fetchAdminData(currentUser.Email);
+      if (json.status === "success") {
+        db = json.data;
+        updateStats();
+        renderRequestsTable();
+        showToast("تم تحديث البيانات بنجاح");
+      } else {
+        showToast("❌ " + (json.message || "تعذر جلب البيانات"));
+      }
+    } catch (e) {
+      showToast("خطأ في الاتصال بقاعدة البيانات");
+    }
+  }
+
+  async function loginAdmin() {
+    if (getActiveEndpoint().includes("PUT_YOUR")) return alert("⚠️ يرجى وضع رابط السيرفر في إعدادات SERVER_CONFIG أولاً!");
+    const email = document.getElementById("adminEmailInput").value.trim().toLowerCase();
+    if (!email) return alert("يرجى إدخال البريد الإلكتروني");
+
+    const btn = document.getElementById("loginBtn");
+    btn.disabled = true;
+    btn.textContent = "جاري التحقق من الصلاحيات...";
+
+    try {
+      const json = await ApiService.fetchAdminData(email);
+      if (json.status !== "success" || !json.data || !json.data.currentUser) {
+        alert("❌ هذا البريد الإلكتروني غير مسجل أو غير مفعل في النظام.");
+        return;
+      }
+      db = json.data;
+      currentUser = json.data.currentUser;
+      document.getElementById("adminLoginBox").classList.add("hidden");
+      document.getElementById("adminDashboard").classList.remove("hidden");
+      document.getElementById("headerLogoutBtn").classList.remove("hidden");
+      document.getElementById("loggedUserName").textContent = currentUser.Full_Name;
+      document.getElementById("loggedUserRole").textContent = "الصلاحية: " + currentUser.Role;
+      updateStats();
+      renderRequestsTable();
+    } catch (err) {
+      alert("تعذر الاتصال بالخادم للتحقق من الصلاحيات.");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "تسجيل الدخول";
+    }
+  }
+
+  function logoutAdmin() {
+    currentUser = null;
+    db = { requests: [], visitors: [], materials: [], users: [] };
+    document.getElementById("adminLoginBox").classList.remove("hidden");
+    document.getElementById("adminDashboard").classList.add("hidden");
+    document.getElementById("headerLogoutBtn").classList.add("hidden");
+  }
+
+  function updateStats() {
+    document.getElementById("statTotal").textContent = db.requests.length;
+    document.getElementById("statPending").textContent = db.requests.filter(r => r.Status === "Pending").length;
+    document.getElementById("statApproved").textContent = db.requests.filter(r => r.Status === "Approved").length;
+    document.getElementById("statRejected").textContent = db.requests.filter(r => r.Status === "Rejected" || r.Status === "Cancelled").length;
+  }
+
+  function setQuickFilter(status) {
+    document.getElementById("statusFilter").value = status;
+    renderRequestsTable();
+  }
+
+  function getSinglePassUrl(req) {
+    const baseUrl = window.location.href.split("?")[0].split("#")[0];
+    const secureToken = req.QR_Token || req.Request_ID;
+    return `${baseUrl}?token=${encodeURIComponent(secureToken)}`;
+  }
+
+  function getRequestQrUrl(req) {
+    const passUrl = getSinglePassUrl(req);
+    return `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(passUrl)}`;
+  }
+
+  async function shareSingleRequestQr(requestId) {
+    const req = db.requests.find(r => String(r.Request_ID).trim() === String(requestId).trim());
+    if (!req) return;
+
+    const passUrl = getSinglePassUrl(req);
+    const qrUrl = getRequestQrUrl(req);
+    const displayNo = req.GatePass_No ? req.GatePass_No : "قيد الاعتماد";
+    const shareText = `وزارة الكهرباء والماء والطاقة المتجددة - محطة الشويخ\n` +
+                      `تصريح دخول رقم: ${displayNo}\n` +
+                      `الجهة/الشركة: ${req.Company_Name}\n` +
+                      `لعرض التصريح امسح الباركود أو افتح الرابط:\n${passUrl}`;
+
+    try {
+      const response = await fetch(qrUrl);
+      const blob = await response.blob();
+      const file = new File([blob], `GatePass_${req.GatePass_No || "Permit"}.png`, { type: "image/png" });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: `تصريح رقم ${displayNo}`,
+          text: shareText,
+          files: [file]
+        });
+        return;
+      }
+    } catch (e) {}
+
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `تصريح رقم ${displayNo}`, text: shareText, url: passUrl });
+        return;
+      } catch (e) {}
+    }
+
+    navigator.clipboard.writeText(shareText);
+    showToast("✅ تم نسخ رابط التصريح وبياناته للمشاركة!");
+  }
+
+  function renderRequestsTable() {
+    const tbody = document.getElementById("requestsTableBody");
+    const q = document.getElementById("searchInput").value.toLowerCase();
+    const filter = document.getElementById("statusFilter").value;
+    tbody.innerHTML = "";
+
+    db.requests.slice().reverse().forEach(req => {
+      if (filter !== "ALL" && req.Status !== filter) return;
+      const reqVisitors = db.visitors.filter(v => String(v.Request_ID).trim() === String(req.Request_ID).trim());
+      const reqMaterials = db.materials.filter(m => String(m.Request_ID).trim() === String(req.Request_ID).trim());
+      const searchable = `${req.GatePass_No || ""} ${req.Company_Name} ${req.Contact_Phone || ""} ${reqVisitors.map(v => v.Full_Name + " " + v.Civil_ID).join(" ")} ${reqMaterials.map(m => m.Material_Name + " " + m.Escort_Name + " " + m.Escort_Civil_ID).join(" ")}`.toLowerCase();
+      if (q && !searchable.includes(q)) return;
+
+      const statusMap = {
+        "Pending": { label: "قيد الانتظار", cls: "bg-amber-100 text-amber-800" },
+        "Approved": { label: "معتمد", cls: "bg-emerald-100 text-emerald-800" },
+        "Rejected": { label: "مرفوض", cls: "bg-red-100 text-red-800" },
+        "Returned": { label: "استكمال", cls: "bg-sky-100 text-sky-800" },
+        "Cancelled": { label: "ملغي", cls: "bg-slate-200 text-slate-700" }
+      };
+      const st = statusMap[req.Status] || { label: esc(req.Status), cls: "bg-slate-100" };
+      const firstPerson = esc(reqVisitors[0]?.Full_Name || reqMaterials[0]?.Material_Name || "-");
+      const phoneDisplay = req.Contact_Phone
+        ? `<a href="tel:${esc(req.Contact_Phone)}" dir="ltr" class="font-extrabold text-sky-700 hover:underline">${esc(req.Contact_Phone)}</a>`
+        : `<span class="text-slate-400">-</span>`;
+      const qrImg = getRequestQrUrl(req);
+      const passDisplay = req.GatePass_No
+        ? `<span class="font-extrabold text-slate-900" dir="ltr">${esc(req.GatePass_No)}</span>`
+        : `<span class="text-xs font-bold text-slate-400">قيد الاعتماد</span>`;
+
+      const tr = document.createElement("tr");
+      tr.className = "hover:bg-slate-50 transition";
+      tr.innerHTML = `
+        <td class="p-3.5">${passDisplay}</td>
+        <td class="p-3.5 font-semibold">${firstPerson} ${reqVisitors.length > 1 ? `<span class="text-xs text-slate-400">(+${reqVisitors.length - 1})</span>` : ""}</td>
+        <td class="p-3.5">${esc(req.Company_Name)}</td>
+        <td class="p-3.5">${phoneDisplay}</td>
+        <td class="p-3.5">${esc(req.Pass_Type)}</td>
+        <td class="p-3.5 text-xs font-bold text-slate-600">${esc(req.Validity)}</td>
+        <td class="p-3.5"><span class="px-3 py-1 rounded-full text-xs font-extrabold ${st.cls}">${st.label}</span></td>
+        <td class="p-3.5 text-center">
+          <div class="inline-flex flex-col items-center gap-1">
+            <img src="${qrImg}" alt="QR" class="w-12 h-12 border border-slate-200 rounded-lg p-0.5 bg-white">
+            <button onclick="shareSingleRequestQr('${esc(req.Request_ID)}')" class="bg-sky-100 hover:bg-sky-200 text-sky-800 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold">🔗 مشاركة</button>
+          </div>
+        </td>
+        <td class="p-3.5 text-center space-x-1 space-x-reverse">
+          <button onclick="openDetailsModal('${esc(req.Request_ID)}')" class="pastel-btn px-3.5 py-1.5 rounded-full text-xs font-extrabold">معاينة واعتماد</button>
+          <button onclick="printPass('${esc(req.Request_ID)}')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-1.5 rounded-full text-xs font-bold">طباعة PDF</button>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function openDetailsModal(requestId) {
+    const req = db.requests.find(r => r.Request_ID === requestId);
+    const reqVisitors = db.visitors.filter(v => String(v.Request_ID).trim() === String(requestId).trim());
+    const reqMaterials = db.materials.filter(m => String(m.Request_ID).trim() === String(requestId).trim());
+
+    const role = currentUser ? String(currentUser.Role) : "";
+    const isAdmin = role.includes("Admin");
+    const isReviewer = role.includes("Reviewer") || isAdmin;
+
+    // إظهار 2/2026 فقط بدون REQ-0001
+    document.getElementById("modalTitle").textContent = req.GatePass_No
+      ? `تفاصيل التصريح: ${req.GatePass_No}`
+      : `تفاصيل الطلب (قيد الاعتماد)`;
+    document.getElementById("adminCommentInput").value = "";
+    
+    let html = `
+      <div class="grid grid-cols-2 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+        <div><span class="text-slate-500">رقم التصريح:</span> <strong dir="ltr">${esc(req.GatePass_No || "قيد الاعتماد")}</strong></div>
+        <div><span class="text-slate-500">الشركة / الجهة:</span> <strong>${esc(req.Company_Name)} (${esc(req.Entity_Type)})</strong></div>
+        <div><span class="text-slate-500">المراقبة / القسم:</span> <strong>${esc(req.Superintendent)}</strong></div>
+        <div><span class="text-slate-500">مهندس الموقع:</span> <strong>${esc(req.Site_Engineer || "-")}</strong></div>
+        <div class="bg-amber-50 px-3 py-1 rounded-xl border border-amber-200"><span class="text-slate-600">📞 رقم التواصل:</span> <strong dir="ltr" class="text-slate-900">${esc(req.Contact_Phone || "غير مسجل")}</strong></div>
+        <div><span class="text-slate-500">العقد:</span> <strong>${esc(req.Contract_No || "-")} (ينتهي: ${esc(String(req.Contract_End || "-").split("T")[0])})</strong></div>
+        <div class="col-span-2"><span class="text-slate-500">مدة التصريح:</span> <strong>${esc(req.Validity)}</strong></div>
+        <div class="col-span-2"><span class="text-slate-500">سبب الزيارة والتعليقات:</span> <strong>${esc(req.Reason)}</strong></div>
+        <div class="col-span-2 text-xs text-slate-500 border-t pt-2">آخر إجراء بواسطة: <strong>${esc(req.Approved_By || "لم يتم بعد")}</strong> | التاريخ: <strong>${esc(req.Action_Timestamp ? req.Action_Timestamp.split("T")[0] : "-")}</strong></div>
+      </div>
+    `;
+
+    if (reqVisitors.length > 0) {
+      html += `<h4 class="font-extrabold text-slate-800 mt-4">الأفراد المرافقون (${reqVisitors.length}):</h4><div class="space-y-2">`;
+      reqVisitors.forEach(v => {
+        html += `
+          <div class="flex justify-between items-center p-3 border rounded-xl bg-white">
+            <div><p class="font-bold">${esc(v.Full_Name)} — <span class="text-slate-500">${esc(v.Job_Title)}</span></p><p class="text-xs text-slate-600">الرقم المدني: ${esc(v.Civil_ID)} | الجنسية: ${esc(v.Nationality)} | السيارة: ${esc(v.Car_Plate || "-")}</p></div>
+            ${v.ID_Card_URL ? `<a href="${esc(v.ID_Card_URL)}" target="_blank" rel="noopener noreferrer" class="pastel-btn px-3 py-1 rounded-full text-xs font-bold">عرض البطاقة المدنية</a>` : ""}
+          </div>
+        `;
+      });
+      html += `</div>`;
+    }
+
+    if (reqMaterials.length > 0) {
+      html += `<h4 class="font-extrabold text-slate-800 mt-4">المواد والمعدات (${reqMaterials.length}):</h4><div class="space-y-2">`;
+      reqMaterials.forEach(m => {
+        html += `
+          <div class="flex justify-between items-center p-3 border rounded-xl bg-white">
+            <div><p class="font-bold">${esc(m.Material_Name)} (الكمية: ${esc(m.Quantity)}) — <span class="text-xs bg-slate-100 px-2 py-0.5 rounded">${esc(m.Movement_Type)}</span></p><p class="text-xs text-slate-600">الرقم التسلسلي: ${esc(m.Serial_No || "-")} | المرافق: ${esc(m.Escort_Name || "-")} | المدني: ${esc(m.Escort_Civil_ID || "-")}</p></div>
+            ${m.Material_Image_URL ? `<a href="${esc(m.Material_Image_URL)}" target="_blank" rel="noopener noreferrer" class="pastel-btn px-3 py-1 rounded-full text-xs font-bold">عرض الصورة</a>` : ""}
+          </div>
+        `;
+      });
+      html += `</div>`;
+    }
+
+    document.getElementById("modalBody").innerHTML = html;
+
+    let actionsHtml = "";
+    if (isAdmin) actionsHtml += `<button onclick="updateStatus('${esc(req.Request_ID)}', 'Approved')" class="bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-full text-xs font-bold">✓ اعتماد وإصدار التصريح</button>`;
+    if (isReviewer) actionsHtml += `<button onclick="updateStatus('${esc(req.Request_ID)}', 'Returned')" class="bg-sky-500 hover:bg-sky-600 text-white px-4 py-2 rounded-full text-xs font-bold">↩ طلب استكمال</button>`;
+    if (isAdmin) actionsHtml += `<button onclick="updateStatus('${esc(req.Request_ID)}', 'Rejected')" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-full text-xs font-bold">✕ رفض الطلب</button>`;
+    if (isAdmin && req.Status === "Approved") actionsHtml += `<button onclick="updateStatus('${esc(req.Request_ID)}', 'Cancelled')" class="bg-slate-600 hover:bg-slate-700 text-white px-4 py-2 rounded-full text-xs font-bold">إلغاء التصريح</button>`;
+    actionsHtml += `<button onclick="printPass('${esc(req.Request_ID)}')" class="pastel-btn px-4 py-2 rounded-full text-xs font-extrabold">🖨️ طباعة PDF</button>`;
+
+    document.getElementById("modalActions").innerHTML = actionsHtml;
+    document.getElementById("detailsModal").classList.remove("hidden");
+  }
+
+  function closeModal() {
+    document.getElementById("detailsModal").classList.add("hidden");
+  }
+
+  async function updateStatus(requestId, status) {
+    const adminComment = document.getElementById("adminCommentInput").value.trim();
+    if ((status === "Rejected" || status === "Returned") && !adminComment) {
+      alert("⚠️ يرجى كتابة تعليق يوضح سبب الرفض أو الاستكمال.");
+      return;
+    }
+    if (!confirm(`تأكيد تغيير حالة الطلب إلى ${status}؟`)) return;
+    
+    closeModal();
+    showToast("جاري حفظ القرار...");
+
+    const json = await ApiService.updateStatus({
+      action: "UPDATE_STATUS",
+      requestId,
+      status,
+      adminEmail: currentUser.Email,
+      adminComment
+    });
+
+    if (json.status === "success") {
+      await fetchAllData();
+      showToast("تم تحديث حالة الطلب بنجاح");
+    } else {
+      alert("❌ " + (json.message || "حدث خطأ أثناء التحديث"));
+    }
+  }
+
+  function extractExpiryDate(validityStr) {
+    if (!validityStr) return "-";
+    const str = String(validityStr).trim();
+    return str.includes("إلى") ? str.split("إلى")[1].trim() : str;
+  }
+
+  function buildPassA4Html(req, reqVisitors, reqMaterials) {
+    const showPersonnel = reqVisitors.length > 0 || req.Pass_Type !== "مواد";
+    const showMaterials = reqMaterials.length > 0 || req.Pass_Type === "مواد" || req.Pass_Type === "كلاهما";
+
+    const formatDate = (d) => d ? String(d).split("T")[0] : "-";
+    const expiryOnly = extractExpiryDate(req.Validity);
+    const savedLogo = localStorage.getItem("mew_logo_header") || "logo2.jpeg";
+    const logoFullUrl = savedLogo.startsWith("data:") ? savedLogo : new URL(savedLogo, window.location.href).href;
+    const logoImgTag = `<img src="${logoFullUrl}" style="height:60px; margin:0 auto 6px auto; display:block; object-fit:contain;">`;
+
+    const getDirectDriveImg = (url) => {
+      if (!url) return "";
+      const match = String(url).match(/\/d\/([a-zA-Z0-9_-]+)/) || String(url).match(/id=([a-zA-Z0-9_-]+)/);
+      return match ? `https://lh3.googleusercontent.com/d/${match[1]}` : url;
+    };
+
+    const signaturesFooterHtml = `
+      <div class="footer">
+        <div class="sig-block">
+          <div class="sig-title">مراقب القسم المختص</div>
+          <div class="sig-sub">${esc(req.Superintendent || "")}</div>
+          <div class="sig-line">التوقيع والختم: ..............................</div>
+        </div>
+        <div class="sig-block">
+          <div class="sig-title">رئيس قسم الأمن والسلامة</div>
+          <div class="sig-sub">&nbsp;</div>
+          <div class="sig-line">التوقيع والختم: ..............................</div>
+        </div>
+      </div>
+    `;
+
+    let pagesHtml = "";
+
+    if (showPersonnel) {
+      const visRows = reqVisitors.length > 0
+        ? reqVisitors.map((v, i) => `
+            <tr>
+              <td>${i+1}</td>
+              <td>${esc(v.Full_Name)}</td>
+              <td>${esc(v.Job_Title)}</td>
+              <td>${esc(v.Civil_ID)}</td>
+              <td>${esc(v.Nationality)}</td>
+              <td>${esc(v.Car_Plate || "-")}</td>
+              <td>${esc(req.Status)}</td>
+              <td dir="ltr" style="font-weight:bold;">${esc(expiryOnly)}</td>
+            </tr>`).join("")
+        : `<tr><td colspan="8">لا يوجد أفراد مسجلون</td></tr>`;
+
+      pagesHtml += `
+        <div class="a4-page">
+          <div class="header">
+            ${logoImgTag}
+            <h2>محطة الشويخ لتوليد القوى الكهربائية وتقطير المياه</h2>
+            <p class="en">SHUWAIKH POWER GENERATION & WATER DESALINATION STATION</p>
+            <p class="sec">قسم الأمن والسلامة - SECURITY & SAFETY SECTION</p>
+            <p class="title">طلب تصريح أفراد / PERSONNEL GATEPASS REQUEST</p>
+          </div>
+          <table>
+            <tr><td class="lbl-ar">رقم التصريح :</td><td class="val">${esc(req.GatePass_No || "قيد الاعتماد")}</td><td class="lbl-en">:Gate Pass. NO</td></tr>
+            <tr><td class="lbl-ar">اسم الشركة / الجهة :</td><td class="val">${esc(req.Company_Name)}</td><td class="lbl-en">:Company's name</td></tr>
+            <tr><td class="lbl-ar">اسم ورقم العقد :</td><td class="val">${esc(req.Contract_No || "-")}</td><td class="lbl-en">:Cont. NO</td></tr>
+            <tr><td class="lbl-ar">تاريخ انتهاء العقد :</td><td class="val">${esc(formatDate(req.Contract_End))}</td><td class="lbl-en">:Cont. start & End</td></tr>
+            <tr><td class="lbl-ar">المراقبة / القسم :</td><td class="val">${esc(req.Superintendent)}</td><td class="lbl-en">:Superintendent</td></tr>
+            <tr><td class="lbl-ar">التاريخ :</td><td class="val">${esc(formatDate(req.Request_Date))}</td><td class="lbl-en">:Date</td></tr>
+            <tr><td class="lbl-ar">توقيع مهندس الموقع للشركة :</td><td class="val">${esc(req.Site_Engineer)}</td><td class="lbl-en">:Site engineer signature</td></tr>
+            <tr><td class="lbl-ar">مدة التصريح :</td><td class="val">${esc(req.Validity)}</td><td class="lbl-en">:Gate Pass Validity</td></tr>
+            <tr><td class="lbl-ar">سبب الزيارة :</td><td class="val">${esc(req.Reason)}</td><td class="lbl-en">:Reason for the visit</td></tr>
+          </table>
+          <div class="sub-title">أسماء الأفراد / PERSONNEL NAMES</div>
+          <table class="center">
+            <thead>
+              <tr><th>ت</th><th>الاسم</th><th>المسمى الوظيفي</th><th>الرقم المدني</th><th>الجنسية</th><th>رقم السيارة</th><th>الحالة</th><th>تاريخ انتهاء التصريح</th></tr>
+            </thead>
+            <tbody>${visRows}</tbody>
+          </table>
+          ${signaturesFooterHtml}
+        </div>
+      `;
+    }
+
+    if (showMaterials) {
+      const hasIn = reqMaterials.some(m => m.Movement_Type === "IN");
+      const hasOut = reqMaterials.some(m => m.Movement_Type === "OUT");
+      const natureText = esc(reqMaterials[0]?.Material_Nature || "مواد خاصة بالوزارة");
+      const matRows = reqMaterials.length > 0
+        ? reqMaterials.map((m, i) => {
+            const civilAndCar = String(m.Escort_Civil_ID || "").split("| سيارة:");
+            return `<tr><td>${i+1}</td><td>${esc(m.Material_Name)} ${m.Serial_No ? `(S/N: ${esc(m.Serial_No)})` : ""}</td><td>${esc(m.Quantity)}</td><td>${esc(m.Escort_Name || "-")}</td><td>${esc(civilAndCar[0] || "-")}</td><td>${esc(civilAndCar[1] || reqVisitors[0]?.Car_Plate || "-")}</td></tr>`;
+          }).join("")
+        : `<tr><td colspan="6">لا توجد مواد مسجلة</td></tr>`;
+
+      pagesHtml += `
+        <div class="a4-page ${showPersonnel ? 'page-break' : ''}">
+          <div class="header">
+            ${logoImgTag}
+            <h2>محطة الشويخ لتوليد القوى الكهربائية وتقطير المياه</h2>
+            <p class="en">SHUWAIKH POWER GENERATION & WATER DESALINATION STATION</p>
+            <p class="sec">قسم الأمن والسلامة - SECURITY & SAFETY SECTION</p>
+            <p class="title">طلب تصريح مواد / MATERIALS GATEPASS REQUEST</p>
+          </div>
+          <table>
+            <tr><td class="lbl-ar">رقم التصريح :</td><td class="val">${esc(req.GatePass_No || "قيد الاعتماد")}</td><td class="lbl-en">:Gate Pass. NO</td></tr>
+            <tr><td class="lbl-ar">اسم الشركة :</td><td class="val">${esc(req.Company_Name)}</td><td class="lbl-en">:Company's name</td></tr>
+            <tr><td class="lbl-ar">اسم ورقم العقد :</td><td class="val">${esc(req.Contract_No || "-")}</td><td class="lbl-en">:Cont. NO</td></tr>
+            <tr><td class="lbl-ar">تاريخ انتهاء العقد :</td><td class="val">${esc(formatDate(req.Contract_End))}</td><td class="lbl-en">:Cont. start & End</td></tr>
+            <tr><td class="lbl-ar">المراقبة / القسم :</td><td class="val">${esc(req.Superintendent)}</td><td class="lbl-en">:Superintendent</td></tr>
+            <tr><td class="lbl-ar">التاريخ :</td><td class="val">${esc(formatDate(req.Request_Date))}</td><td class="lbl-en">:Date</td></tr>
+            <tr><td class="lbl-ar">توقيع مهندس الموقع للشركة :</td><td class="val">${esc(req.Site_Engineer)}</td><td class="lbl-en">:Site engineer signature</td></tr>
+            <tr><td class="lbl-ar">مدة التصريح :</td><td class="val">${esc(req.Validity)}</td><td class="lbl-en">:Gate Pass Validity</td></tr>
+            <tr><td class="lbl-ar">الغرض من الدخول :</td><td class="val">${esc(req.Reason)}</td><td class="lbl-en">:Purpose of entry</td></tr>
+          </table>
+          <div class="sub-title">قائمة المواد / MATERIALS LIST</div>
+          <table class="center" style="margin-bottom:8px;">
+            <tr><td style="width:50%; font-weight:bold;">صفة المواد (${natureText})</td><td style="width:25%; font-weight:bold;">${hasIn ? "✓" : ""}</td><td style="width:25%; font-weight:bold;">دخول - IN</td></tr>
+            <tr><td></td><td style="font-weight:bold;">${hasOut ? "✓" : ""}</td><td style="font-weight:bold;">خروج - OUT</td></tr>
+          </table>
+          <table class="center">
+            <thead>
+              <tr><th rowspan="2">رقم</th><th rowspan="2">اسم المادة والرقم التسلسلي</th><th rowspan="2">الكمية</th><th colspan="3">بيانات المرافقين</th></tr>
+              <tr><th>الاسم</th><th>الرقم المدني</th><th>رقم السيارة</th></tr>
+            </thead>
+            <tbody>${matRows}</tbody>
+          </table>
+          ${signaturesFooterHtml}
+        </div>
+      `;
+    }
+
+    reqVisitors.filter(v => v.ID_Card_URL).forEach(v => {
+      pagesHtml += `
+        <div class="a4-page page-break image-only-page">
+          <img src="${esc(getDirectDriveImg(v.ID_Card_URL))}" alt="البطاقة المدنية" crossorigin="anonymous">
+        </div>
+      `;
+    });
+
+    reqMaterials.filter(m => m.Material_Image_URL).forEach(m => {
+      pagesHtml += `
+        <div class="a4-page page-break image-only-page">
+          <img src="${esc(getDirectDriveImg(m.Material_Image_URL))}" alt="صورة المادة" crossorigin="anonymous">
+        </div>
+      `;
+    });
+
+    return `
+      <style>
+        @page { size: A4 portrait; margin: 10mm; }
+        * { box-sizing: border-box; }
+        body { font-family: 'Cairo', sans-serif; margin: 0; padding: 15px 0; color: #000; background: #f1f5f9; }
+        .a4-page { width: 190mm; min-height: 274mm; margin: 0 auto 12mm auto; border: 2px solid #000; padding: 12mm; display: flex; flex-direction: column; justify-content: space-between; background: #fff; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+        .header { text-align: center; margin-bottom: 10px; }
+        .header h2 { margin: 0; font-size: 17px; }
+        .header p { margin: 2px 0; font-weight: bold; }
+        .header .en { font-size: 10.5px; }
+        .header .sec { font-size: 12.5px; }
+        .header .title { font-size: 14px; text-decoration: underline; margin-top: 6px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+        td, th { border: 1px solid #000; padding: 5px 7px; font-size: 11.5px; }
+        th { background: #f1f5f9; }
+        .lbl-ar { font-weight: bold; text-align: right; width: 28%; background: #f8fafc; }
+        .val { font-weight: bold; text-align: center; width: 44%; }
+        .lbl-en { font-weight: bold; text-align: left; width: 28%; direction: ltr; background: #f8fafc; }
+        .sub-title { text-align: center; font-weight: bold; font-size: 12.5px; margin-bottom: 5px; }
+        .center td, .center th { text-align: center; }
+        .footer { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin-top: auto; padding-top: 18px; }
+        .sig-block { flex: 1; text-align: center; color: #000; }
+        .sig-title { font-weight: 800; font-size: 13px; color: #000; }
+        .sig-sub { font-weight: 700; font-size: 12px; color: #000; margin-top: 4px; min-height: 18px; }
+        .sig-line { font-weight: 700; font-size: 12px; color: #000; margin-top: 24px; }
+        .image-only-page { justify-content: center; align-items: center; }
+        .image-only-page img { max-width: 100%; max-height: 245mm; object-fit: contain; display: block; margin: 0 auto; }
+        .page-break { page-break-before: always; }
+        .no-print-bar { text-align: center; margin-bottom: 15px; }
+        .print-btn { background: #0f172a; color: #fff; border: none; padding: 10px 26px; border-radius: 999px; font-family: 'Cairo', sans-serif; font-weight: bold; font-size: 14px; cursor: pointer; }
+        @media print {
+          body { margin: 0; padding: 0; background: #fff; }
+          .a4-page { margin: 0 auto; box-shadow: none; page-break-inside: avoid; }
+          .no-print-bar { display: none !important; }
+        }
+      </style>
+      ${pagesHtml}
+    `;
+  }
+
+  async function renderScannedA4Pass(token) {
+    document.body.innerHTML = `<div style="text-align:center; padding:80px 20px; font-family:'Cairo',sans-serif; font-weight:bold; font-size:18px;">جاري التحقق وتحميل التصريح الرسمي بصيغة A4...</div>`;
+    try {
+      const json = await ApiService.fetchSinglePassByToken(token);
+      if (json.status !== "success" || !json.singlePass) {
+        document.body.innerHTML = `<div style="text-align:center; padding:80px 20px; font-family:'Cairo',sans-serif; color:#dc2626; font-weight:bold; font-size:18px;">❌ تعذر العثور على هذا التصريح أو الرابط غير صالح.</div>`;
+        return;
+      }
+      const { request, visitors, materials } = json.singlePass;
+      document.title = `تصريح رقم ${request.GatePass_No || "قيد الاعتماد"}`;
+      document.body.innerHTML = `
+        <div class="no-print-bar">
+          <button class="print-btn" onclick="window.print()">🖨️ طباعة / حفظ التصريح PDF (A4)</button>
+        </div>
+        ${buildPassA4Html(request, visitors, materials)}
+      `;
+    } catch (e) {
+      document.body.innerHTML = `<div style="text-align:center; padding:80px 20px; font-family:'Cairo',sans-serif; color:#dc2626; font-weight:bold;">حدث خطأ أثناء الاتصال بالسيرفر.</div>`;
+    }
+  }
+
+  function printPass(requestId) {
+    closeModal();
+    const req = db.requests.find(r => String(r.Request_ID).trim() === String(requestId).trim());
+    if (!req) return alert("لم يتم العثور على بيانات الطلب");
+
+    const reqVisitors = db.visitors.filter(v => String(v.Request_ID).trim() === String(requestId).trim());
+    const reqMaterials = db.materials.filter(m => String(m.Request_ID).trim() === String(requestId).trim());
+    const htmlContent = buildPassA4Html(req, reqVisitors, reqMaterials);
+
+    const printWin = window.open("", "_blank", "width=900,height=700");
+    if (!printWin) return alert("⚠️ يرجى السماح بالنوافذ المنبثقة (Pop-ups) لفتح صفحة الطباعة.");
+
+    printWin.document.open();
+    printWin.document.write(`<!DOCTYPE html>
+      <html lang="ar" dir="rtl">
+      <head>
+        <meta charset="UTF-8">
+        <title>تصريح رقم ${esc(req.GatePass_No || "قيد الاعتماد")}</title>
+        <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+      </head>
+      <body>
+        ${htmlContent}
+        <script>
+          window.onload = function() { setTimeout(function() { window.print(); }, 1200); };
+        <\/script>
+      </body>
+      </html>`);
+    printWin.document.close();
+  }
+
+  function exportToExcel() {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(db.requests), "Requests");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(db.visitors), "Visitors");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(db.materials), "Materials");
+    XLSX.writeFile(wb, `Shuwaikh_Gatepass_Archive_${new Date().toISOString().split("T")[0]}.xlsx`);
+  }
+</script>
+</body>
+</html>
