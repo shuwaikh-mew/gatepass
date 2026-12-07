@@ -124,7 +124,6 @@
   <!-- 1. الصفحة الرئيسية (3 أزرار رئيسية) -->
   <main id="homeSection" class="max-w-5xl mx-auto my-10 px-4">
     <div class="text-center mb-10">
-      <div id="homeLogoContainer" class="mb-4"></div>
       <h2 class="text-2xl md:text-3xl font-extrabold text-slate-900">نظام إصدار ومتابعة تصاريح الدخول والمواد</h2>
       <p class="text-sm md:text-base text-slate-600 font-semibold mt-2">محطة الشويخ لتوليد القوى الكهربائية وتقطير المياه — اختر الخدمة المطلوبة للمتابعة</p>
     </div>
@@ -280,16 +279,16 @@
   </section>
 
   <!-- 4. لوحة الإدارة -->
-  <section id="adminSection" class="max-w-7xl mx-auto my-8 px-4 hidden">
-    <div id="adminLoginBox" class="max-w-5xl mx-auto py-10">
-      <div class="grid grid-cols-1 md:grid-cols-2 items-center gap-12">
-        <div class="flex flex-col items-center justify-center text-center p-4">
-          <div id="loginLogoContainer"></div>
+  <section id="adminSection" class="max-w-7xl mx-auto my-8 px-4 ">
+    <div id="adminLoginBox" class="max-w-2xl mx-auto my-8 bg-white rounded-3xl border border-slate-200/80 shadow-sm p-10 md:p-12">
+      <div class="flex justify-center">
+        <div class="hidden flex flex-col items-center justify-center text-center p-4">
+          <div id="loginLogoContainer class= ></div>
         </div>
-        <div class="max-w-md w-full mx-auto text-center md:text-right">
+        <div class="max-w-md w-full mx-auto text-center ">
           <h2 class="text-2xl md:text-3xl font-extrabold text-slate-800 mb-6 leading-snug">دخول لوحة الإدارة والموافقات - محطة الشويخ</h2>
           <div class="relative mb-4">
-            <input type="email" id="adminEmailInput" placeholder="البريد الإلكتروني" class="w-full bg-[#ebebeb] text-slate-800 rounded-full py-3.5 px-6 pl-12 text-right focus:outline-none">
+            <input type="email" id="adminEmailInput" placeholder="البريد الإلكتروني" class="w-full bg-[#ebebeb] text-slate-800 rounded-full py-3.5 px-6 pl-12 text-center focus:outline-none">
           </div>
           <button onclick="loginAdmin()" id="loginBtn" class="w-full pastel-btn font-extrabold py-3.5 rounded-full shadow-sm text-base">تسجيل الدخول</button>
         </div>
@@ -466,10 +465,10 @@
       admin: "btnTabAdmin"
     };
     const banners = {
-      home: "محطة الشويخ لتوليد القوى الكهربائية وتقطير المياه - البوابة الإلكترونية للتصاريح",
-      visitor: "محطة الشويخ لتوليد القوى الكهربائية وتقطير المياه - تقديم طلب تصريح دخول / مواد",
-      inquiry: "محطة الشويخ لتوليد القوى الكهربائية وتقطير المياه - الاستعلام عن تصريح بالرقم المدني",
-      admin: "لوحة الإدارة والموافقات - نظام تصاريح الدخول والمواد"
+      home: " البوابة الإلكترونية للتصاريح",
+      visitor: " تقديم طلب تصريح دخول / مواد",
+      inquiry: " الاستعلام عن تصريح بالرقم المدني",
+      admin: "لوحة الإدارة والموافقات "
     };
 
     Object.keys(sections).forEach(key => {
@@ -1151,7 +1150,7 @@
       requestId,
       status: "Approved",
       adminEmail: currentUser.Email,
-      adminComment: "[SAFETY_OK] تم اعتماده من الأمن والسلامة" + (note ? ` — ${note}` : "")
+      adminComment: "[SAFETY_OK] تم اعتماده من الأمن والسلامة " + (note ? ` — ${note}` : "")
     });
 
     if (json.status === "success") {
