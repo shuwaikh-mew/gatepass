@@ -1010,7 +1010,7 @@
           </div>`;
       } else if (req.Status === "Approved" && !safetyOk) {
         qrCellHtml = isAdmin
-          ? `<button onclick="confirmSafetyBtn('${esc(req.Request_ID)}')" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-full text-[11px] font-extrabold shadow-sm">🛡️ تم اعتماده من الأمن والسلامة</button>`
+          ? `<button onclick="confirmSafetyBtn('${esc(req.Request_ID)}')" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-full text-[11px] font-extrabold shadow-sm"> اعتماد من الأمن والسلامة</button>`
           : `<span class="inline-block bg-indigo-50 text-indigo-700 text-[11px] font-bold px-2.5 py-1 rounded-xl">بانتظار زر الأمن والسلامة</span>`;
       } else {
         qrCellHtml = `<span class="inline-block bg-slate-100 text-slate-500 text-[11px] font-bold px-3 py-1.5 rounded-xl">🔒 يصدر بعد الاعتماد</span>`;
